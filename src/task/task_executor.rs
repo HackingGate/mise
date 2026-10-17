@@ -71,6 +71,9 @@ pub struct TaskRunContext<'a> {
     pub env_resolved: Option<Arc<AtomicBool>>,
     /// This execution's entry in the run report, when the run writes one.
     pub report_id: Option<usize>,
+    /// Receives the task's cache decision once it is made, so it is known even when the
+    /// task then fails.
+    pub cache_decision: &'a std::sync::OnceLock<TaskCacheDecision>,
 }
 
 #[derive(Clone, Copy)]
@@ -297,6 +300,8 @@ pub struct TaskExecutor {
     pub run_report: Option<Arc<crate::task::run_report::RunReport>>,
     /// `mise run --on`: the host every task's commands run on instead of this machine.
     pub remote: Option<Arc<crate::task::task_remote_exec::RemoteExec>>,
+    /// The run-result file, which every task is told about so a nested run appends to it.
+    pub result_file: Option<Arc<crate::task::task_result_file::TaskResultFile>>,
 }
 
 /// What happened to a task that completed without an error.
@@ -436,6 +441,7 @@ impl TaskExecutor {
             output_forwarder: None,
             run_report: None,
             remote: None,
+            result_file: None,
         }
     }
 
@@ -595,6 +601,7 @@ impl TaskExecutor {
             covered,
             env_resolved,
             report_id,
+            cache_decision: cache_decision_slot,
         } = ctx;
         // Every task reaches this point before it runs, whether it was named, a dependency, or
         // the rendered name of a `run` entry, so this is where a run that must not execute
@@ -1069,6 +1076,9 @@ impl TaskExecutor {
         } else {
             None
         };
+        if let Some(decision) = &cache_decision {
+            let _ = cache_decision_slot.set(decision.clone());
+        }
         // A `{ parallel = [...] }` script collects its output for its task's entry.
         let output_capture = if parallel_script {
             task.parallel_parent

@@ -107,6 +107,7 @@ pages for the version that is installed, as a skill for coding agents:
 - [Workspace project graph (experimental)](https://mise.jdx.dev/tasks/workspace-graph.md): Infer projects and dependencies from Cargo, uv, Go, Gradle, and Node.js workspaces to run affected and upstream tasks in a monorepo.
 - [Project dependencies (experimental)](https://mise.jdx.dev/dev-tools/deps.md): Run your project's package installers, such as npm install or uv sync, when their lockfiles change or their outputs go missing.
 - [OpenTelemetry (experimental)](https://mise.jdx.dev/tasks/opentelemetry.md): Export OpenTelemetry traces and task output logs from mise run to Jaeger, Grafana Tempo, or any OTLP backend.
+- [Run results (experimental)](https://mise.jdx.dev/tasks/run-results.md): The task.result_file setting makes mise run write a record of what it did to a local file: which tasks executed, which were restored from the artifact cache, which were skipped, failed, cancelled or…
 - [Task configuration reference](https://mise.jdx.dev/tasks/task-configuration.md): Look up every task property, task_config option, task environment variable, and setting that controls mise tasks.
 
 ## Daemons (experimental)

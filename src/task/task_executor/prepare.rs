@@ -147,6 +147,16 @@ impl TaskExecutor {
                 );
             }
         }
+        if let Some(result_file) = &self.result_file {
+            for (key, value) in result_file.task_env() {
+                Self::insert_env_excluded_from_nested_mise_diff(
+                    &mut env,
+                    &mut nested_mise_diff_exclude_keys,
+                    key,
+                    value,
+                );
+            }
+        }
         // The directory mise started in, before `--cd`/`MISE_CD` moved it.
         if let Some(cwd) = crate::env::original_cwd() {
             Self::insert_env_excluded_from_nested_mise_diff(
