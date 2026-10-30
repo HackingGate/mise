@@ -628,6 +628,13 @@ impl Iterator for GlobWalker {
                 Err(err) => return Some(Err(err)),
             };
             let is_dir = entry.file_type().is_dir();
+            // A concurrent restore's staging directories are never a source or
+            // an output. The base itself may be one: a restore resolves its
+            // own staged outputs from there.
+            if is_dir && entry.depth() > 0 && is_cache_staging(&entry) {
+                self.walker.skip_current_dir();
+                continue;
+            }
             // Whether to read a directory is separate from whether it is selected: a pattern
             // at its depth limit can select the directory without anything below it.
             // Skip at most once: a second `skip_current_dir` would leave the parent directory too.
@@ -660,6 +667,14 @@ impl Iterator for GlobWalker {
         }
         None
     }
+}
+
+/// Whether `entry` is a directory a task cache restore stages or backs up outputs in.
+fn is_cache_staging(entry: &DirEntry) -> bool {
+    entry
+        .file_name()
+        .to_string_lossy()
+        .starts_with(crate::task::task_cache::STAGING_PREFIX)
 }
 
 /// Whether `entry` is a followed symlink to a directory the walk is already inside.
@@ -858,6 +873,33 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(root.join(dir), fs::Permissions::from_mode(0o755))?;
         }
+        Ok(())
+    }
+
+    #[test]
+    fn glob_walk_skips_task_cache_staging() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let tree = temp.path();
+        let staging = tree.join(format!("{}abc", crate::task::task_cache::STAGING_PREFIX));
+        let backup = tree.join(format!(
+            "{}backup-def",
+            crate::task::task_cache::STAGING_PREFIX
+        ));
+        fs::create_dir_all(staging.join("dist"))?;
+        fs::create_dir_all(&backup)?;
+        fs::create_dir_all(tree.join("src"))?;
+        fs::write(staging.join("dist/out.txt"), "")?;
+        fs::write(backup.join("out.txt"), "")?;
+        fs::write(tree.join("src/in.txt"), "")?;
+
+        let walk = |base: &Path| {
+            glob_walk(&base.join("**/*.txt"), false)?
+                .map(|entry| Ok(entry?.into_path()))
+                .collect::<Result<Vec<_>>>()
+        };
+        assert_eq!(walk(tree)?, vec![tree.join("src/in.txt")]);
+        // A restore resolves its outputs from inside its own staging directory.
+        assert_eq!(walk(&staging)?, vec![staging.join("dist/out.txt")]);
         Ok(())
     }
 
