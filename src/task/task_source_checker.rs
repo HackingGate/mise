@@ -25,7 +25,7 @@ pub(crate) use dependencies::{
 pub(crate) use glob::{
     expand_enumeration_patterns, expand_glob_braces, expand_trailing_globstar, glob_has_entries,
     glob_walk, glob_walk_in, glob_walk_pruned, is_glob_pattern, source_glob_patterns,
-    symlink_walk_error_path,
+    symlink_walk_error_path, walk_entry_removed,
 };
 use hashing::{
     ContentHashCache, WalkErrors, cached_entry_matches, content_hash_cache_path,

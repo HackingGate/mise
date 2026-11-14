@@ -699,15 +699,32 @@ pub(super) fn is_ancestor_link(entry: &DirEntry) -> bool {
 }
 
 /// Return a successful walk entry, pruning expected errors from following
-/// symlinks that loop or point to a missing target.
+/// symlinks that loop or point to a missing target, and from entries another
+/// process removed during the walk.
 pub(crate) fn prune_symlink_walk_error(
     entry: std::result::Result<DirEntry, WalkError>,
 ) -> Result<Option<DirEntry>> {
     match entry {
         Ok(entry) => Ok(Some(entry)),
-        Err(err) if symlink_walk_error_path(&err).is_some() => Ok(None),
+        Err(err) if symlink_walk_error_path(&err).is_some() || walk_entry_removed(&err) => Ok(None),
         Err(err) => Err(err.into()),
     }
+}
+
+/// Whether a walk error reports an entry that is no longer there: the walk
+/// listed it, and another process removed it, or a directory above it, before
+/// the walk read it. Such an entry was not there to match, so callers treat it
+/// as absent. A symlink whose target is missing still exists and is not one
+/// (see [`symlink_walk_error_path`]); any other error, such as a permission
+/// error, is not one either.
+pub(crate) fn walk_entry_removed(err: &WalkError) -> bool {
+    let Some(path) = err.path() else {
+        return false;
+    };
+    err.io_error()
+        .is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+        && fs::symlink_metadata(path)
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
 }
 
 /// Return the symlink path attached to an expected loop or missing-target
@@ -1137,6 +1154,26 @@ mod tests {
         fs::write(root.join("vendor/x/a.js"), "")?;
         assert!(glob_has_entries(&root.join("vendor/**/*.js"), false));
         assert!(!glob_has_entries(&root.join("vendor/**/*.rs"), false));
+        Ok(())
+    }
+
+    /// An entry another process removed between the walk listing it and
+    /// reading it is absent, not an error; other walk errors stay errors.
+    #[test]
+    fn prune_symlink_walk_error_treats_a_removed_entry_as_absent() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let removed = WalkDir::new(temp.path().join("removed"))
+            .into_iter()
+            .next()
+            .expect("a walk of a missing root yields its error");
+        assert!(prune_symlink_walk_error(removed)?.is_none());
+
+        fs::write(temp.path().join("file"), "")?;
+        let not_a_directory = WalkDir::new(temp.path().join("file/child"))
+            .into_iter()
+            .next()
+            .expect("a walk below a file yields its error");
+        assert!(prune_symlink_walk_error(not_a_directory).is_err());
         Ok(())
     }
 
